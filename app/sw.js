@@ -1,4 +1,4 @@
-const C='atlas-app-v2',SWV='sw-2026-12-06a';self.addEventListener('install',e=>self.skipWaiting());
+const C='atlas-app-v2',SWV='sw-2026-12-06b';self.addEventListener('install',e=>self.skipWaiting());
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(l=>Promise.all(l.filter(k=>k!==C&&k!=='atlas-diag'&&k!=='atlas-geteilt'&&k!=='atlas-antworten'&&k!=='atlas-mitteilungen').map(k=>caches.delete(k))))
  .then(()=>caches.open('atlas-diag')).then(c=>c.put('/__sw_version',new Response(SWV))).catch(()=>{}).then(()=>self.clients.claim())));
 /* 26.10. (Oleg: "per Handy Atlas ein Foto schicken"): Galerie -> Teilen -> Atlas. Das Handy schickt die Dateien hierher (share_target im Manifest);
@@ -8,6 +8,7 @@ self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(l=>Promise.al
 const tdg=t=>caches.open('atlas-diag').then(c=>c.match('/__bridge')).then(r=>r?r.json():null).then(b=>{if(b&&b.basis)return fetch(b.basis+'/sprechen/diag?token='+encodeURIComponent(b.token),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({t:'TEILEN-SW '+SWV+' '+t})});}).catch(()=>{});
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='POST'||!u.pathname.endsWith('/teilen')||!e.request.url.startsWith(self.registration.scope))return;
  e.respondWith((async()=>{const ct=e.request.headers.get('content-type')||'',kopie=e.request.clone();let schritt='start';
+  await tdg('POST erhalten ct='+ct.slice(0,60)+' laenge='+(e.request.headers.get('content-length')||'?'));
   try{const c=await caches.open('atlas-geteilt'),id=Date.now();schritt='formData';const fd=await e.request.formData();schritt='dateien';
    const alle=[];for(const [k,v] of fd.entries()){if(v&&typeof v==='object'&&v.size)alle.push(v);}
    const fl=fd.getAll('dateien').filter(f=>f&&f.size);const liste=fl.length?fl:alle;
@@ -15,11 +16,11 @@ self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.me
    for(let i=0;i<liste.length&&i<8;i++){const k='/__geteilt/'+id+'/'+i;schritt='speichern '+i;await c.put(k,new Response(liste[i],{headers:{'Content-Type':liste[i].type||'application/octet-stream'}}));
     meta.dateien.push({k:k,name:liste[i].name||('datei'+i),typ:liste[i].type||''});}
    await c.put('/__geteilt/neu',new Response(JSON.stringify(meta)));
-   tdg('ok: '+meta.dateien.length+' Datei(en) '+meta.dateien.map(d=>d.typ).join(',')+' felder='+[...fd.keys()].join(',')+' ct='+ct.slice(0,40));
-  }catch(x){tdg('FEHLER bei '+schritt+': '+(x&&x.message||x)+' ct='+ct.slice(0,60));
+   await tdg('ok: '+meta.dateien.length+' Datei(en) '+meta.dateien.map(d=>d.typ).join(',')+' felder='+[...fd.keys()].join(',')+' ct='+ct.slice(0,40));
+  }catch(x){await tdg('FEHLER bei '+schritt+': '+(x&&x.message||x)+' ct='+ct.slice(0,60));
    try{const roh=await kopie.arrayBuffer(),c=await caches.open('atlas-geteilt');await c.put('/__geteilt/roh',new Response(roh,{headers:{'Content-Type':ct}}));
-    await c.put('/__geteilt/neu',new Response(JSON.stringify({id:Date.now(),text:'',dateien:[],roh:true})));tdg('roh gespeichert: '+roh.byteLength+' Bytes');}
-   catch(y){tdg('auch roh nicht: '+(y&&y.message||y));}}
+    await c.put('/__geteilt/neu',new Response(JSON.stringify({id:Date.now(),text:'',dateien:[],roh:true})));await tdg('roh gespeichert: '+roh.byteLength+' Bytes');}
+   catch(y){await tdg('auch roh nicht: '+(y&&y.message||y));}}
   return Response.redirect(self.registration.scope+'?geteilt=1',303);})());});
 self.addEventListener('fetch',e=>{if(e.request.method!=='GET'||!e.request.url.startsWith(self.registration.scope))return;
  e.respondWith(fetch(e.request).then(r=>{if(r.ok){const k=r.clone();caches.open(C).then(c=>c.put(e.request,k));return r;}
